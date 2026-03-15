@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Undirected Graphs — A Level Computer Science</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f8fafc;
+    color: #1e293b;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px 48px;
+  }
+  header {
+    width: 100%; max-width: 720px;
+    margin-bottom: 24px;
+  }
+  .tag {
+    display: inline-block;
+    background: #E1F5EE; color: #085041;
+    font-size: 11px; font-weight: 600;
+    padding: 3px 10px; border-radius: 5px;
+    letter-spacing: 0.04em; margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+  h1 { font-size: 26px; font-weight: 600; color: #0f172a; margin-bottom: 6px; }
+  .card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 24px;
+    width: 100%; max-width: 720px;
+    margin-bottom: 16px;
+  }
+  .info-bar {
+    display: flex; gap: 10px; flex-wrap: wrap;
+    align-items: center; margin-bottom: 14px; font-size: 13px; color: #64748b;
+  }
+  .badge { padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+  .badge-teal { background: #E1F5EE; color: #085041; }
+  .badge-gray { background: #f1f5f9; color: #475569; }
+  .info-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px; color: #64748b;
+    min-height: 38px; margin-bottom: 12px;
+    line-height: 1.6;
+  }
+  .info-box strong { color: #0f172a; font-weight: 600; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .btn {
+    font-family: inherit; font-size: 12px;
+    border: 1px solid #e2e8f0; border-radius: 7px;
+    padding: 6px 14px;
+    background: #fff; color: #334155;
+    cursor: pointer; transition: background .12s, border-color .12s;
+  }
+  .btn:hover { background: #f1f5f9; border-color: #cbd5e1; }
+  svg line { transition: stroke .25s, stroke-width .25s, opacity .25s; }
+  svg circle { transition: fill .25s, stroke .25s, r .15s; }
+  footer { margin-top: 32px; font-size: 11px; color: #94a3b8; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="tag">A Level Computer Science</div>
+  <h1>Undirected graphs</h1>
+</header>
+
+<div class="card">
+  <div class="info-bar">
+    <span class="badge badge-teal">7 nodes</span>
+    <span class="badge badge-gray">11 edges</span>
+    <span>Click a node to explore</span>
+  </div>
+
+  <div class="info-box" id="info">Select a node to see its neighbours, degree, and connections.</div>
+
+  <div class="btn-row">
+    <button class="btn" onclick="showPath(['Ashford','Merton','Pembridge'])">Path: Ashford → Merton → Pembridge</button>
+    <button class="btn" onclick="showPath(['Ashford','Kenley','Merton','Pembridge'])">Path: Ashford → Kenley → Merton → Pembridge</button>
+    <button class="btn" onclick="showCycle(['Ashford','Kenley','Merton','Ashford'])">Cycle: Ashford → Kenley → Merton → Ashford</button>
+    <button class="btn" onclick="resetAll()">Reset</button>
+  </div>
+
+  <svg id="g" width="100%" viewBox="0 0 620 430" style="display:block;margin-top:8px"></svg>
+</div>
+
+<footer>A Level Computer Science · Undirected Graphs</footer>
+
+<script>
+const nodes = {
+  Ashford:  {x:340, y:52},
+  Kenley:   {x:165, y:130},
+  Merton:   {x:505, y:175},
+  Wolton:   {x:120, y:265},
+  Cradley:  {x:300, y:278},
+  Pembridge:{x:460, y:310},
+  Stavely:  {x:230, y:368},
+};
+
+const edges = [
+  ['Ashford','Kenley'],
+  ['Ashford','Merton'],
+  ['Kenley','Merton'],
+  ['Kenley','Wolton'],
+  ['Kenley','Cradley'],
+  ['Merton','Cradley'],
+  ['Merton','Pembridge'],
+  ['Wolton','Cradley'],
+  ['Wolton','Stavely'],
+  ['Cradley','Pembridge'],
+  ['Cradley','Stavely'],
+];
+
+const TEAL_FILL   = '#1D9E75';
+const TEAL_STROKE = '#085041';
+const DIM_NODE    = '#b4b2a9';
+const DIM_STROKE  = '#888780';
+const HL_EDGE     = '#0F6E56';
+const DIM_EDGE    = '#d3d1c7';
+const PATH_COL    = '#185FA5';
+const CYCLE_COL   = '#7F77DD';
+
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('g');
+const edgeEls = {}, nodeEls = {};
+
+function el(tag, attrs) {
+  const e = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([k,v]) => e.setAttribute(k,v));
+  return e;
+}
+
+edges.forEach(([a,b]) => {
+  const {x:x1,y:y1} = nodes[a], {x:x2,y:y2} = nodes[b];
+  const key = [a,b].sort().join('|');
+  const line = el('line',{x1,y1,x2,y2,stroke:DIM_EDGE,'stroke-width':'2','stroke-linecap':'round'});
+  svg.appendChild(line);
+  edgeEls[key] = line;
+});
+
+Object.entries(nodes).forEach(([name,{x,y}]) => {
+  const g = el('g',{style:'cursor:pointer'});
+  const circle = el('circle',{cx:x,cy:y,r:'26',fill:TEAL_FILL,stroke:TEAL_STROKE,'stroke-width':'2'});
+  const text = el('text',{x,y:y+1,'text-anchor':'middle','dominant-baseline':'central',
+    'font-size':'12','font-weight':'600',fill:'white',
+    'font-family':'-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif',
+    style:'pointer-events:none;user-select:none'});
+  text.textContent = name;
+  g.appendChild(circle); g.appendChild(text);
+  g.addEventListener('click', () => selectNode(name));
+  svg.appendChild(g);
+  nodeEls[name] = circle;
+});
+
+function edgeKey(a,b) { return [a,b].sort().join('|'); }
+function getNeighbours(name) {
+  return edges.filter(([a,b])=>a===name||b===name).map(([a,b])=>a===name?b:a);
+}
+
+function resetAll() {
+  Object.values(edgeEls).forEach(e => {
+    e.setAttribute('stroke', DIM_EDGE);
+    e.setAttribute('stroke-width','2');
+    e.setAttribute('opacity','1');
+  });
+  Object.values(nodeEls).forEach(c => {
+    c.setAttribute('fill', TEAL_FILL);
+    c.setAttribute('stroke', TEAL_STROKE);
+    c.setAttribute('r','26');
+  });
+  document.getElementById('info').innerHTML = 'Select a node to see its neighbours, degree, and connections.';
+}
+
+function selectNode(name) {
+  resetAll();
+  const neighbours = getNeighbours(name);
+  const deg = neighbours.length;
+  Object.entries(nodeEls).forEach(([n,c]) => {
+    if(n!==name && !neighbours.includes(n)){
+      c.setAttribute('fill', DIM_NODE);
+      c.setAttribute('stroke', DIM_STROKE);
+    }
+  });
+  Object.values(edgeEls).forEach(e => {
+    e.setAttribute('stroke', DIM_EDGE);
+    e.setAttribute('opacity','0.3');
+  });
+  neighbours.forEach(nb => {
+    const key = edgeKey(name,nb);
+    if(edgeEls[key]){
+      edgeEls[key].setAttribute('stroke', HL_EDGE);
+      edgeEls[key].setAttribute('stroke-width','3');
+      edgeEls[key].setAttribute('opacity','1');
+    }
+    nodeEls[nb].setAttribute('fill','#5DCAA5');
+    nodeEls[nb].setAttribute('stroke', TEAL_STROKE);
+  });
+  nodeEls[name].setAttribute('fill', TEAL_STROKE);
+  nodeEls[name].setAttribute('r','29');
+  document.getElementById('info').innerHTML =
+    `<strong>${name}</strong> — degree <strong>${deg}</strong> &nbsp;|&nbsp; neighbours: <strong>${neighbours.join(', ')}</strong>`;
+}
+
+function showPath(path) {
+  resetAll();
+  Object.values(edgeEls).forEach(e => { e.setAttribute('stroke', DIM_EDGE); e.setAttribute('opacity','0.2'); });
+  Object.values(nodeEls).forEach(c => { c.setAttribute('fill', DIM_NODE); c.setAttribute('stroke', DIM_STROKE); });
+  for(let i=0;i<path.length-1;i++){
+    const key = edgeKey(path[i],path[i+1]);
+    if(edgeEls[key]){ edgeEls[key].setAttribute('stroke',PATH_COL); edgeEls[key].setAttribute('stroke-width','3.5'); edgeEls[key].setAttribute('opacity','1'); }
+  }
+  path.forEach((n,i) => {
+    nodeEls[n].setAttribute('fill', i===0||i===path.length-1 ? TEAL_STROKE : PATH_COL);
+    nodeEls[n].setAttribute('stroke', TEAL_STROKE);
+    nodeEls[n].setAttribute('r', i===0||i===path.length-1?'29':'27');
+  });
+  document.getElementById('info').innerHTML =
+    `<strong>Path:</strong> ${path.join(' → ')} &nbsp;|&nbsp; ${path.length-1} edge${path.length-1>1?'s':''} &nbsp;|&nbsp; No arrows — edges are traversable in either direction.`;
+}
+
+function showCycle(cycle) {
+  resetAll();
+  Object.values(edgeEls).forEach(e => { e.setAttribute('stroke', DIM_EDGE); e.setAttribute('opacity','0.2'); });
+  Object.values(nodeEls).forEach(c => { c.setAttribute('fill', DIM_NODE); c.setAttribute('stroke', DIM_STROKE); });
+  for(let i=0;i<cycle.length-1;i++){
+    const key = edgeKey(cycle[i],cycle[i+1]);
+    if(edgeEls[key]){ edgeEls[key].setAttribute('stroke',CYCLE_COL); edgeEls[key].setAttribute('stroke-width','3.5'); edgeEls[key].setAttribute('opacity','1'); }
+  }
+  [...new Set(cycle)].forEach(n => {
+    nodeEls[n].setAttribute('fill', CYCLE_COL);
+    nodeEls[n].setAttribute('stroke','#3C3489');
+    nodeEls[n].setAttribute('r','28');
+  });
+  document.getElementById('info').innerHTML =
+    `<strong>Cycle:</strong> ${cycle.join(' → ')} &nbsp;|&nbsp; Returns to start — a closed path with no repeated edges.`;
+}
+
+resetAll();
+</script>
+</body>
+</html>
